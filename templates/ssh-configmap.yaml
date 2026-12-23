@@ -1,0 +1,54 @@
+{{- if .Values.ssh.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-ssh
+  labels:
+    {{- include "opencode.labels" . | nindent 4 }}
+data:
+  start-sshd: |
+    #!/bin/sh
+    set -eu
+
+    mkdir -p /tmp/ssh /home/opencode/.ssh
+    chmod 700 /tmp/ssh /home/opencode/.ssh
+
+    # Host keys are intentionally ephemeral and regenerated on every pod start.
+    if [ ! -f /tmp/ssh/ssh_host_ed25519_key ]; then
+      /usr/bin/ssh-keygen -q -t ed25519 -N '' -f /tmp/ssh/ssh_host_ed25519_key
+    fi
+
+    # Pass the container environment (including provider keys loaded from the
+    # existing Secret) to SSH sessions through PermitUserEnvironment.
+    : > /home/opencode/.ssh/environment
+    env | while IFS= read -r line; do
+      case "$line" in
+        PWD=*|OLDPWD=*|SHLVL=*|_=*|HOME=*|USER=*|LOGNAME=*|SHELL=*|HOSTNAME=*|KUBERNETES_*=*)
+          continue
+          ;;
+      esac
+      printf '%s\n' "$line" >> /home/opencode/.ssh/environment
+    done
+    chmod 600 /home/opencode/.ssh/environment
+
+    cat > /tmp/ssh/sshd_config <<'EOF'
+    Port {{ .Values.ssh.port }}
+    AddressFamily any
+    ListenAddress 0.0.0.0
+    HostKey /tmp/ssh/ssh_host_ed25519_key
+    PidFile /tmp/ssh/sshd.pid
+    PermitRootLogin no
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    PubkeyAuthentication yes
+    AuthorizedKeysFile /etc/ssh/authorized_keys/%u
+    StrictModes no
+    UseDNS no
+    PrintMotd no
+    PermitUserEnvironment yes
+    AllowUsers opencode
+    Subsystem sftp internal-sftp
+    EOF
+
+    exec /usr/sbin/sshd -D -e -f /tmp/ssh/sshd_config
+{{- end }}

@@ -14,6 +14,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{ printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) }}
 {{- end }}
 
+{{- define "opencode.sshImage" -}}
+{{ printf "%s:%s" .Values.ssh.image.repository (.Values.ssh.image.tag | default .Chart.AppVersion) }}
+{{- end }}
+
 {{- define "opencode.pairUrls" -}}
 {{- if and .Values.ingress.enabled .Values.ingress.hosts -}}
 {{- $urls := list -}}

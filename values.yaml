@@ -39,6 +39,43 @@ resources:
     cpu: "2"
     memory: 4Gi
 
+ssh:
+  # Optional OpenSSH sidecar so Devin Desktop can run `opencode acp` inside
+  # the pod. The ssh image must provide sshd and an `opencode` user with
+  # UID/GID 1000. See images/ssh/Dockerfile.
+  enabled: false
+  image:
+    repository: "opencode-ssh-deb"
+    # Defaults to Chart.appVersion when empty
+    tag: "test"
+    pullPolicy: IfNotPresent
+  # Non-root sshd listens on an unprivileged port.
+  port: 2222
+  existingSecret:
+    name: opencode-ssh-authorized-keys
+    authorizedKeysKey: authorized_keys
+  service:
+    # Use NodePort or LoadBalancer to expose SSH outside the cluster, or
+    # keep ClusterIP and use `kubectl port-forward`.
+    type: ClusterIP
+    nodePort: null
+    annotations: {}
+  ingress:
+    # Requires an Ingress controller that supports TCP stream forwarding
+    # via SNI (like Traefik TCP IngressRoutes).
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts: []
+    tls: []
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
 ingress:
   enabled: false
   className: ""
