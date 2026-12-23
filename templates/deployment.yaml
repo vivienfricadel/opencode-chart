@@ -1,0 +1,161 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "opencode.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  strategy:
+    # The PVCs use ReadWriteOnce and OpenCode keeps a single local state/database.
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "opencode.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "opencode.selectorLabels" . | nindent 8 }}
+      {{- if include "opencode.pairUrls" . }}
+      annotations:
+        checksum/opencode-cli: {{ include (print $.Template.BasePath "/cli-configmap.yaml") . | sha256sum }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      # The official image defaults to root and has no non-root user entry.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: configure-service
+          image: {{ include "opencode.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              opencode service set hostname "0.0.0.0"
+              opencode service set port "4000"
+              opencode service set password "$OPENCODE_SERVER_PASSWORD"
+          env:
+            {{- include "opencode.env" . | nindent 12 }}
+          volumeMounts:
+            - name: home
+              mountPath: /home/opencode
+            - name: config
+              mountPath: /home/opencode/.config/opencode
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: opencode
+          image: {{ include "opencode.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          workingDir: /workspace
+          # The official image entrypoint is `opencode`; --service runs the
+          # registered managed service that `opencode pair` discovers.
+          args:
+            - serve
+            - --service
+          env:
+            {{- include "opencode.env" . | nindent 12 }}
+            {{- if include "opencode.pairUrls" . }}
+            # Exposes the `opencode-pair` helper mounted from the cli ConfigMap
+            - name: PATH
+              value: /opt/opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.existingSecret.name }}
+          ports:
+            - name: http
+              containerPort: 4000
+              protocol: TCP
+          volumeMounts:
+            - name: home
+              mountPath: /home/opencode
+            - name: config
+              mountPath: /home/opencode/.config/opencode
+            - name: data
+              mountPath: /home/opencode/.local/share/opencode
+            - name: workspace
+              mountPath: /workspace
+            - name: tmp
+              mountPath: /tmp
+            {{- if include "opencode.pairUrls" . }}
+            - name: cli
+              mountPath: /opt/opencode/bin
+              readOnly: true
+            {{- end }}
+          startupProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - {{ include "opencode.healthcheck" . | quote }}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - {{ include "opencode.healthcheck" . | quote }}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - {{ include "opencode.healthcheck" . | quote }}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        {{- if include "opencode.pairUrls" . }}
+        - name: cli
+          configMap:
+            name: {{ .Release.Name }}-cli
+            defaultMode: 0755
+        {{- end }}
+        - name: home
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.config.existingClaim | default (printf "%s-config" .Release.Name) }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.data.existingClaim | default (printf "%s-data" .Release.Name) }}
+        - name: workspace
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.workspace.existingClaim | default (printf "%s-workspace" .Release.Name) }}

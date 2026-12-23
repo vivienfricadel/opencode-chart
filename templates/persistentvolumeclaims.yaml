@@ -1,0 +1,21 @@
+{{- $fullname := .Release.Name -}}
+{{- range $key, $value := .Values.persistence }}
+{{- if not $value.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullname }}-{{ $key }}
+  labels:
+    {{- include "opencode.labels" $ | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with $value.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $value.size }}
+{{- end }}
+{{- end }}

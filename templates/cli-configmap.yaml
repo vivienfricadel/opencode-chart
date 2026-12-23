@@ -1,0 +1,32 @@
+{{- if include "opencode.pairUrls" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-cli
+  labels:
+    {{- include "opencode.labels" . | nindent 4 }}
+data:
+  opencode-pair: |
+    #!/bin/sh
+    set -eu
+
+    real=/usr/local/bin/opencode
+    pair_urls="${OPENCODE_PAIR_URLS:-}"
+
+    for arg in "$@"; do
+      case "$arg" in
+        --url|--url=*|--remote|--remote=*)
+          exec "$real" pair "$@"
+          ;;
+      esac
+    done
+
+    if [ -z "$pair_urls" ]; then
+      exec "$real" pair "$@"
+    fi
+
+    for url in $pair_urls; do
+      printf 'opencode pair --url %s\n' "$url"
+      "$real" pair "$@" --url "$url"
+    done
+{{- end }}

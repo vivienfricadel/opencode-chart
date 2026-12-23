@@ -1,0 +1,6 @@
+apiVersion: v2
+name: opencode
+description: OpenCode server running in managed-service mode so opencode pair works behind an ingress
+type: application
+version: 0.1.0
+appVersion: "2.6.7"

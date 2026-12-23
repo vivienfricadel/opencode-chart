@@ -1,0 +1,47 @@
+image:
+  repository: ghcr.io/anomalyco/opencode
+  # Defaults to Chart.appVersion when empty
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+existingSecret:
+  # Used for OPENCODE_SERVER_PASSWORD and loaded with envFrom so any provider
+  # API keys in the same Secret stay available to the server.
+  name: opencode-api-keys
+  passwordKey: password
+
+fileWatcher:
+  # OpenCode 2.6.7 can deadlock while loading the @parcel/watcher native addon
+  # when the server first reads config. Disable file watching unless needed.
+  enabled: false
+
+persistence:
+  config:
+    existingClaim: ""
+    size: 1Gi
+    storageClass: ""
+  data:
+    existingClaim: ""
+    size: 10Gi
+    storageClass: ""
+  workspace:
+    existingClaim: ""
+    size: 10Gi
+    storageClass: ""
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 4Gi
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
